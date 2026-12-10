@@ -1,0 +1,35 @@
+services:
+  mongo:
+    image: mongo:8
+    ports: ['27017:27017']
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping")']
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports: ['5672:5672', '15672:15672'] # management UI: http://localhost:15672 (guest/guest)
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+    ports: ['3000:3000']
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  worker:
+    build: .
+    command: ['node', 'dist/main.worker.js']
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
